@@ -50,10 +50,17 @@ const warte=ms=>new Promise(r=>setTimeout(r,ms)),rnd=n=>{const s=Math.sin(n*127.
 const anim=(el,kf,ms,o={})=>el.animate(kf,{duration:ruhig?1:ms,easing:'ease-in-out',fill:'forwards',...o}).finished;
 async function sage(h,html){const t=$('#txt');if(t.innerHTML)await anim(t,[{opacity:1},{opacity:0}],160);if(html)t.innerHTML=h;else t.textContent=h;anim(t,[{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'none'}],380)}
 /* Töne */
-let ac;const ton=()=>{try{ac=ac||new(window.AudioContext||webkitAudioContext)();ac.resume()}catch(e){}return ac};
-function kling(f,z=0,l=.13,d=1.6){if(!ton())return;const t=ac.currentTime+z;[[1,1],[2.01,.35],[4.1,.12]].forEach(([m,v])=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f*m;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(l*v,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+d/Math.sqrt(m));o.connect(g).connect(laut||ac.destination);o.start(t);o.stop(t+d)})}
+let ac,aus,still;
+/* iPhone: ohne "playback" schaltet der Stummschalter Web-Töne ab. Eine lautlose Schleife hilft älteren Geräten. */
+function stilleSpur(){const n=8000,b=new Uint8Array(44+n).fill(128),v=new DataView(b.buffer),s=(o,t)=>[...t].forEach((c,i)=>b[o+i]=c.charCodeAt(0));s(0,'RIFF');v.setUint32(4,36+n,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);s(36,'data');v.setUint32(40,n,true);const a=document.createElement('audio');a.src=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));a.loop=true;a.setAttribute('playsinline','');return a}
+const ton=()=>{try{if(!ac){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  ac=new(window.AudioContext||webkitAudioContext)();aus=ac.createGain();aus.gain.value=2.6;const k=ac.createDynamicsCompressor();k.threshold.value=-10;k.ratio.value=8;aus.connect(k).connect(ac.destination);if(/iP(hone|ad|od)|Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>0)still=stilleSpur()}
+  if(ac.state!='running')ac.resume().catch(()=>{});if(still&&still.paused)still.play().catch(()=>{})}catch(e){}return ac};
+['touchend','pointerup','click','keydown'].forEach(e=>addEventListener(e,()=>ton(),{capture:true,passive:true}));
+document.addEventListener('visibilitychange',()=>{if(!ac)return;if(document.hidden){ac.suspend();still&&still.pause()}else ton()});
+function kling(f,z=0,l=.13,d=1.6){if(!ton())return;const t=ac.currentTime+z;[[1,1],[2.01,.35],[4.1,.12]].forEach(([m,v])=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f*m;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(l*v,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+d/Math.sqrt(m));o.connect(g).connect(laut||aus);o.start(t);o.stop(t+d)})}
 let laut;
-function rausch(d,f,l=.3){if(!ton())return;const n=ac.sampleRate*d|0,b=ac.createBuffer(1,n,ac.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*(1-i/n)**2*(.6+.4*Math.sin(i/90));const s=ac.createBufferSource(),q=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;q.type='bandpass';q.frequency.value=f;q.Q.value=.7;g.gain.value=l;s.connect(q).connect(g).connect(ac.destination);s.start()}
+function rausch(d,f,l=.3){if(!ton())return;const n=ac.sampleRate*d|0,b=ac.createBuffer(1,n,ac.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*(1-i/n)**2*(.6+.4*Math.sin(i/90));const s=ac.createBufferSource(),q=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;q.type='bandpass';q.frequency.value=f;q.Q.value=.7;g.gain.value=l;s.connect(q).connect(g).connect(aus);s.start()}
 const tusch=()=>[784,988,1175,1568].forEach((f,i)=>kling(f,i*.09,.09));
 /* Tannengirlande */
 function girlande(farben){const W=innerWidth,n=Math.max(2,Math.round(W/230)),b=W/n,p=['','',''],L=[],tief=W<600?40:52;
@@ -115,7 +122,7 @@ function baum(){let s='',L=[];const E=[[372,482,158],[306,424,134],[242,360,108]
 const an=g=>{g.classList.remove('zu');g.tabIndex=0};
 const tippe=(g,f)=>{const h=e=>{if(e.type=='keydown'&&e.key!='Enter'&&e.key!=' ')return;if(g.classList.contains('an')||g.classList.contains('zu'))return;f(g)};g.addEventListener('click',h);g.addEventListener('keydown',h)};
 /* Stille Nacht (1818), Spieluhr */
-function stilleNacht(){if(!ton())return;laut=ac.createGain();laut.connect(ac.destination);const N={C:523.25,D:587.33,E:659.26,F:698.46,G:783.99,A:880,B:987.77,c:1046.5,d:1174.66,e:1318.51,f:1396.91};
+function stilleNacht(){if(!ton())return;laut=ac.createGain();laut.connect(aus);const N={C:523.25,D:587.33,E:659.26,F:698.46,G:783.99,A:880,B:987.77,c:1046.5,d:1174.66,e:1318.51,f:1396.91};
  const M='G1.5 A.5 G1 E3 G1.5 A.5 G1 E3 d2 d1 B3 c2 c1 G3 A2 A1 c1.5 B.5 A1 G1.5 A.5 G1 E3 A2 A1 c1.5 B.5 A1 G1.5 A.5 G1 E3 d2 d1 f1.5 d.5 B1 c3 e3 c1.5 G.5 E1 G1.5 F.5 D1 C6'.split(' '),B='C C G C F C F C G C C C'.split(' '),e=.44;
  const einmal=s=>{let t=s;for(const n of M){kling(N[n[0]],t,.12,2.4);t+=n.slice(1)*e}B.forEach((b,i)=>{const f=N[b]/(b=='C'?2:4);[1,1.5,2].forEach((q,j)=>kling(f*q,s+(i*6+j*2)*e,.045,2))})};einmal(.2);einmal(.2+76*e);
  const m=$('#musik');m.hidden=false;let on=true;m.onclick=()=>{on=!on;laut.gain.value=on?1:0;m.textContent=on?'Musik aus':'Musik an'}}
